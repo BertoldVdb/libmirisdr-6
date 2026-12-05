@@ -105,21 +105,22 @@ static int probe(Dev *d, soapy_say_t say, soapy_say_t note)
 
     /* the board's amplifier before the tuner: the RSPduo's and RSP1B's 25 dB in band II, their
        most, and the RSPdx-R2's 24 there, 25 at most (band III). The RSPdx and nRSP-ST have its
-       front end. The RSP1A's is 23 in band II, 24 at most (band III) */
+       front end. The RSP1A's is 23 in band II, 24 at most (band III). The RSP2's is always on,
+       so none is counted */
     const std::string hw = d->getHardwareKey();
     const bool duo = hw == "RSPduo", dxr2 = hw == "RSPdxR2" || hw == "RSPdx" || hw == "nRSP-ST",
-               rsp1b = hw == "RSP1B", rsp1a = hw == "RSP1A";
+               rsp1b = hw == "RSP1B", rsp1a = hw == "RSP1A", rsp2 = hw == "RSP2";
     const double amp = (duo || rsp1b) ? 25 : dxr2 ? 24 : rsp1a ? 23 : 0,
                  ampMax = (duo || dxr2 || rsp1b) ? 25 : rsp1a ? 24 : 0;
 
     /* the pads first, as ATT, where the board has them: a negative gain, apart from the total.
-       No attenuator setting besides */
-    const bool pads = duo || dxr2 || rsp1b || rsp1a;
+       No attenuator setting besides. The RSP2's attenuator goes to 20 dB in uneven steps */
+    const bool pads = duo || dxr2 || rsp1b || rsp1a || rsp2;
     g = d->listGains(SOAPY_SDR_RX, 0);
     if (g.size() != (amp ? 5u : 4u) + (pads ? 1u : 0u) || !has(g, "LNA") || !has(g, "MIX") || !has(g, "MIXBUF") ||
         !has(g, "BB") || (amp && !has(g, "AMP")) || (pads && g[0] != "ATT") || (!pads && has(g, "ATT")))
     { say("gain stages wrong"); bad++; }
-    if (pads && (d->getGainRange(SOAPY_SDR_RX, 0, "ATT").minimum() != (dxr2 ? -36 : -19) ||
+    if (pads && (d->getGainRange(SOAPY_SDR_RX, 0, "ATT").minimum() != (dxr2 ? -36 : rsp2 ? -20 : -19) ||
                  d->getGainRange(SOAPY_SDR_RX, 0, "ATT").maximum() != 0 ||
                  d->getGainRange(SOAPY_SDR_RX, 0, "ATT").step() != (dxr2 ? 3 : 1)))
     { say("ATT range %.0f to %.0f by %.0f", d->getGainRange(SOAPY_SDR_RX, 0, "ATT").minimum(),
@@ -128,10 +129,10 @@ static int probe(Dev *d, soapy_say_t say, soapy_say_t note)
     for (const auto &a : d->getSettingInfo())
         if (a.key == "attenuator") { say("an attenuator device setting is still there"); bad++; }
 
-    /* the most of any band, the same at VHF and HF: GQRX reads them once. The RSPduo's
-       mixbuffer steps by 6 (its Hi-Z is on AM1), the RSPdx-R2's LNA reaches 37 (its direct
-       sampling amplifier, the RSPdx's 32) */
-    const double lnaMax = hw == "RSPdx" ? 32 : dxr2 ? 37 : 24, mixbufStep = duo ? 6 : 24;
+    /* the most of any band, the same at VHF and HF: GQRX reads them once. The RSPduo's and
+       RSP2's mixbuffer steps by 6 (their Hi-Z is on AM1), the RSPdx-R2's LNA reaches 37 (its
+       direct sampling amplifier, the RSPdx's 32) */
+    const double lnaMax = hw == "RSPdx" ? 32 : dxr2 ? 37 : 24, mixbufStep = (duo || rsp2) ? 6 : 24;
     d->setFrequency(SOAPY_SDR_RX, 0, 100e6);
     if (d->getGainRange(SOAPY_SDR_RX, 0).maximum() != 102 + ampMax ||
         d->getGainRange(SOAPY_SDR_RX, 0, "AMP").maximum() != ampMax ||
@@ -201,17 +202,19 @@ static int probe(Dev *d, soapy_say_t say, soapy_say_t note)
         { say("AMP on gave %.0f dB", d->getGain(SOAPY_SDR_RX, 0)); bad++; }
     }
 
-    /* RSP1B and RSP1A: pads one at a time, 0, 6, 13 or 19 dB, the nearest taken, apart from the total */
-    if (rsp1b || rsp1a)
+    /* RSP1B and RSP1A: pads one at a time, 0, 6, 13 or 19 dB, the nearest taken, apart from the total.
+       RSP2: its attenuator's 0, 5, 11, 15 or 20 dB */
+    if (rsp1b || rsp1a || rsp2)
     {
         d->setGain(SOAPY_SDR_RX, 0, "ATT", -12);
-        if (d->getGain(SOAPY_SDR_RX, 0, "ATT") != -13 || d->getGain(SOAPY_SDR_RX, 0) != 53 + amp)
+        if (d->getGain(SOAPY_SDR_RX, 0, "ATT") != (rsp2 ? -11 : -13) || d->getGain(SOAPY_SDR_RX, 0) != 53 + amp)
         { say("ATT -12 gave %.0f", d->getGain(SOAPY_SDR_RX, 0, "ATT")); bad++; }
         d->setGain(SOAPY_SDR_RX, 0, "ATT", 0);
     }
 
-    /* the notches: each channel its own, the device's channel 0's */
-    if (rsp1b || dxr2 || duo || rsp1a)
+    /* the notches: each channel its own, the device's channel 0's. The RSP2 has the FM and
+       MW notches and no DAB notch */
+    if (rsp1b || dxr2 || duo || rsp1a || rsp2)
     {
         const size_t last = duo ? 1 : 0;
 
@@ -220,10 +223,19 @@ static int probe(Dev *d, soapy_say_t say, soapy_say_t note)
             d->readSetting("fm_notch") != "true" || (duo && d->readSetting(SOAPY_SDR_RX, 1, "fm_notch") != "false"))
         { say("fm notch: device %s, channel 0 %s", d->readSetting("fm_notch").c_str(),
               d->readSetting(SOAPY_SDR_RX, 0, "fm_notch").c_str()); bad++; }
-        d->writeSetting(SOAPY_SDR_RX, last, "dab_notch", "true");
-        if (d->readSetting(SOAPY_SDR_RX, last, "dab_notch") != "true")
-        { say("dab notch on channel %zu: %s", last, d->readSetting(SOAPY_SDR_RX, last, "dab_notch").c_str()); bad++; }
-        d->writeSetting(SOAPY_SDR_RX, last, "dab_notch", "false");
+        if (rsp2)
+        {
+            if (chanOptions(d, 0, "mw_notch") < 0 || chanOptions(d, 0, "dab_notch") >= 0)
+            { say("RSP2 notches: mw %s, dab %s", chanOptions(d, 0, "mw_notch") < 0 ? "missing" : "there",
+                  chanOptions(d, 0, "dab_notch") < 0 ? "missing" : "there"); bad++; }
+        }
+        else
+        {
+            d->writeSetting(SOAPY_SDR_RX, last, "dab_notch", "true");
+            if (d->readSetting(SOAPY_SDR_RX, last, "dab_notch") != "true")
+            { say("dab notch on channel %zu: %s", last, d->readSetting(SOAPY_SDR_RX, last, "dab_notch").c_str()); bad++; }
+            d->writeSetting(SOAPY_SDR_RX, last, "dab_notch", "false");
+        }
         d->writeSetting("fm_notch", "false");
         if (d->readSetting("fm_notch") != "false") { say("fm notch left on"); bad++; }
     }
@@ -254,6 +266,11 @@ static int probe(Dev *d, soapy_say_t say, soapy_say_t note)
         if (d->readSetting("port_tie") != "true") { say("port tie: %s", d->readSetting("port_tie").c_str()); bad++; }
         d->writeSetting("port_tie", "false");
         if (d->readSetting("port_tie") != "false") { say("port tie left on"); bad++; }
+    }
+
+    /* the reference output, the RSPduo's and RSP2's. It leaves the port tie alone */
+    if (duo || rsp2)
+    {
         d->writeSetting("ref_out", "true");
         if (d->readSetting("ref_out") != "true" || d->readSetting("port_tie") != "false") { say("reference output: %s", d->readSetting("ref_out").c_str()); bad++; }
         d->writeSetting("ref_out", "false");
