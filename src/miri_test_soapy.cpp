@@ -105,14 +105,16 @@ static int probe(Dev *d, soapy_say_t say, soapy_say_t note)
 
     /* the board's amplifier before the tuner: the RSPduo's and RSP1B's 25 dB in band II, their
        most, and the RSPdx-R2's 24 there, 25 at most (band III). The RSPdx and nRSP-ST have its
-       front end */
+       front end. The RSP1A's is 23 in band II, 24 at most (band III) */
     const std::string hw = d->getHardwareKey();
-    const bool duo = hw == "RSPduo", dxr2 = hw == "RSPdxR2" || hw == "RSPdx" || hw == "nRSP-ST", rsp1b = hw == "RSP1B";
-    const double amp = (duo || rsp1b) ? 25 : dxr2 ? 24 : 0, ampMax = (duo || dxr2 || rsp1b) ? 25 : 0;
+    const bool duo = hw == "RSPduo", dxr2 = hw == "RSPdxR2" || hw == "RSPdx" || hw == "nRSP-ST",
+               rsp1b = hw == "RSP1B", rsp1a = hw == "RSP1A";
+    const double amp = (duo || rsp1b) ? 25 : dxr2 ? 24 : rsp1a ? 23 : 0,
+                 ampMax = (duo || dxr2 || rsp1b) ? 25 : rsp1a ? 24 : 0;
 
     /* the pads first, as ATT, where the board has them: a negative gain, apart from the total.
        No attenuator setting besides */
-    const bool pads = duo || dxr2 || rsp1b;
+    const bool pads = duo || dxr2 || rsp1b || rsp1a;
     g = d->listGains(SOAPY_SDR_RX, 0);
     if (g.size() != (amp ? 5u : 4u) + (pads ? 1u : 0u) || !has(g, "LNA") || !has(g, "MIX") || !has(g, "MIXBUF") ||
         !has(g, "BB") || (amp && !has(g, "AMP")) || (pads && g[0] != "ATT") || (!pads && has(g, "ATT")))
@@ -199,8 +201,8 @@ static int probe(Dev *d, soapy_say_t say, soapy_say_t note)
         { say("AMP on gave %.0f dB", d->getGain(SOAPY_SDR_RX, 0)); bad++; }
     }
 
-    /* RSP1B: its pads one at a time, 0, 6, 13 or 19 dB, the nearest taken, apart from the total */
-    if (rsp1b)
+    /* RSP1B and RSP1A: pads one at a time, 0, 6, 13 or 19 dB, the nearest taken, apart from the total */
+    if (rsp1b || rsp1a)
     {
         d->setGain(SOAPY_SDR_RX, 0, "ATT", -12);
         if (d->getGain(SOAPY_SDR_RX, 0, "ATT") != -13 || d->getGain(SOAPY_SDR_RX, 0) != 53 + amp)
@@ -209,7 +211,7 @@ static int probe(Dev *d, soapy_say_t say, soapy_say_t note)
     }
 
     /* the notches: each channel its own, the device's channel 0's */
-    if (rsp1b || dxr2 || duo)
+    if (rsp1b || dxr2 || duo || rsp1a)
     {
         const size_t last = duo ? 1 : 0;
 
@@ -580,10 +582,11 @@ static int bandRanges(Dev *d, soapy_say_t say, soapy_say_t note)
     int bad = 0;
 
     /* VHF: LNA 24, mixer 19, no mixbuffer, baseband 59, and the amplifier, the RSPduo's and RSP1B's
-       25, the RSPdx-R2's 24 */
+       25, the RSPdx-R2's and RSP1A's 24 and 23 */
     const std::string hw = d->getHardwareKey();
     const double amp = (hw == "RSPduo" || hw == "RSP1B") ? 25 :
-                       (hw == "RSPdxR2" || hw == "RSPdx" || hw == "nRSP-ST") ? 24 : 0;
+                       (hw == "RSPdxR2" || hw == "RSPdx" || hw == "nRSP-ST") ? 24 :
+                       (hw == "RSP1A") ? 23 : 0;
     d->setFrequency(SOAPY_SDR_RX, 0, 100e6);
     if (d->getGainRange(SOAPY_SDR_RX, 0).maximum() != 102 + amp ||
         d->getGainRange(SOAPY_SDR_RX, 0, "AMP").maximum() != amp ||
