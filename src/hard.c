@@ -278,22 +278,26 @@ static void mirisdr_bb_span (uint32_t if_hz, uint32_t ds_edge, int real, uint32_
 }
 
 /* Whether direct sampling as mode takes a tune at f: ON at the low pass's frequencies,
-   AUTO when a baseband stream's band (f +- rate / 2) fits under it too (without baseband
-   the frequency alone) */
-static int mirisdr_ds_takes (int mode, const mirisdr_stream_config_t *s, uint32_t f)
+   AUTO when a baseband stream's band (f +- rate / 2) or, in a raw stream, a requested
+   bandwidth (f +- bw / 2) fits under it too (otherwise the frequency alone) */
+static int mirisdr_ds_takes (int mode, const mirisdr_stream_config_t *s, uint32_t f, uint32_t bw)
 {
+	uint64_t half = s->baseband ? s->rate / 2 : bw / 2;
+
 	if (mode == MIRISDR_DS_ON) return f <= MIRISDR_DS_MAX_HZ;
-	if (mode == MIRISDR_DS_AUTO) return (uint64_t) f + (s->baseband ? s->rate / 2 : 0) <= MIRISDR_DS_MAX_HZ;
+	if (mode == MIRISDR_DS_AUTO) return (uint64_t) f + half <= MIRISDR_DS_MAX_HZ;
 
 	return 0;
 }
 
-/* The low pass direct sampling at f takes: the 500 kHz one when a baseband stream's
-   band fits under it */
-static uint32_t mirisdr_ds_edge (const mirisdr_stream_config_t *s, uint32_t f)
+/* The low pass direct sampling at f takes: the 500 kHz one when a baseband stream's band
+   or, in a raw stream, a requested bandwidth (bw > 0) fits under it */
+static uint32_t mirisdr_ds_edge (const mirisdr_stream_config_t *s, uint32_t f, uint32_t bw)
 {
-	return (s->baseband && (uint64_t) f + s->rate / 2 <= MIRISDR_DS_LP500_HZ) ? MIRISDR_DS_LP500_HZ
-	                                                                        : MIRISDR_DS_MAX_HZ;
+	if (s->baseband) return ((uint64_t) f + s->rate / 2 <= MIRISDR_DS_LP500_HZ) ? MIRISDR_DS_LP500_HZ
+	                                                                           : MIRISDR_DS_MAX_HZ;
+	return (bw && ((uint64_t) f + bw / 2 <= MIRISDR_DS_LP500_HZ)) ? MIRISDR_DS_LP500_HZ
+	                                                              : MIRISDR_DS_MAX_HZ;
 }
 
 /* A low IF baseband stream's converter rate and k, its half-band stages after the shift
@@ -968,9 +972,9 @@ static int mirisdr_stream_send (mirisdr_dev_t *p, const mirisdr_stream_plan_t *p
 static uint32_t mirisdr_stream_tune_of (mirisdr_dev_t *p, const mirisdr_stream_config_t *c, uint32_t *ds_edge,
                                         int *iq)
 {
-	int ds = mirisdr_ds_takes(p->tune.frontend.direct_sampling, c, p->tune.frequency);
+	int ds = mirisdr_ds_takes(p->tune.frontend.direct_sampling, c, p->tune.frequency, p->tune.bandwidth);
 
-	*ds_edge = ds ? mirisdr_ds_edge(c, p->tune.frequency) : 0;
+	*ds_edge = ds ? mirisdr_ds_edge(c, p->tune.frequency, p->tune.bandwidth) : 0;
 	*iq = (ds == p->ds) ? p->tune_iq : ds ? MIRISDR_IQ_ONLY_I : p->tune.iq;
 
 	return ds ? p->tune.frequency : mirisdr_if_hz[p->if_freq];

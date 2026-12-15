@@ -335,7 +335,9 @@ MIRISDR_API int mirisdr_set_gap_fill (mirisdr_dev_t *p, int on); /* extra */
  * tuner (about 37 dB measured). Half-band stages (the last flat to 0.4 of its output
  * rate, 63 dB down from 0.6) then halve the rate, and a resampler (the same, flat to 0.4 of
  * the output rate, 63 dB down from 0.6) makes what halving leaves, so any rate works from just
- * over the converter rate / 512. The converters run at 4 x IF up to 7 Msps (above it
+ * over the converter rate / 512. The stream ends at 0.5 of its rate from the centre, so only
+ * its inner 80% is free of aliases. In the outer 10% each side a signal from just outside
+ * shows up mirrored around the edge, 36 dB down at 0.42 and at full strength at 0.5. The converters run at 4 x IF up to 7 Msps (above it
  * the receiver's analog performance falls off), else at the least the IF takes,
  * 2.4 x (IF + half its widest filter), or at the output rate if higher: 1.8, 6.48 or
  * 6.7584 Msps at 450, 1620 or 2048 kHz. 4 x IF divided by a power of 2 needs neither
@@ -691,14 +693,16 @@ MIRISDR_API int mirisdr_set_freq_correction (mirisdr_dev_t *p, int ppm);
 /* Direct sampling, RSPdx-R2 only (refused elsewhere). frontend.direct_sampling says when a
  * tune takes the antenna past the tuner, through the 2 MHz low pass, straight to the I
  * converter: MIRISDR_DS_ON at MIRISDR_DS_MAX_HZ and below, MIRISDR_DS_AUTO when a baseband
- * stream's band (the frequency + rate / 2) fits under it (without baseband the frequency
- * alone), otherwise the tuner as usual. Under AUTO a new rate whose band does not fit
+ * stream's band (the frequency + rate / 2) or, in a raw stream, a requested bandwidth
+ * (the frequency + bandwidth / 2, when non-zero) fits under it, otherwise the tuner as
+ * usual. Under AUTO a new rate whose band does not fit
  * moves the tune to the tuner, and back. The tune result's frontend.direct_sampling says
  * which. In force it is like a single output (I)
  * whose IF is the frequency, the right way round: a stream following the tune switches
  * to I, and a baseband one puts the frequency at 0 Hz, its converters at 2.4 x the low
  * pass's edge whatever the frequency, so a retune moves only the NCO, no restart. The
- * 500 kHz low pass is taken when a baseband stream's band fits under it. The gain is
+ * 500 kHz low pass is taken when a baseband stream's band or a raw stream's requested
+ * bandwidth (when non-zero) fits under it. The gain is
  * then the low pass's amplifier, about 37 dB (32 on the RSPdx, the caps' ds_lna_db),
  * gain.lna in STAGES. A baseband stream has gain.baseband too, 0 to 59 dB, as a digital
  * gain on its samples, and a total is then exact: the amplifier on once the total holds

@@ -190,6 +190,8 @@ The loss is in the tuner, before the converters, so a signal that clips with the
 
 From 1.536 to 2.048 Msps the 1.536 MHz filter is narrower than the stream. It is flat to 700 kHz from the centre, 2.4 dB down at 800 kHz, 9.7 dB at 900 kHz and 16.5 dB at 1 MHz. In return a signal next to the stream stays away from the converters: it is 27 dB down at 1.2 MHz from the centre, 39 dB at 1.5 MHz and 52 dB at 2 MHz, where the 5 MHz filter passes all three in full. On a crowded band such as FM broadcast that leaves room for more gain before the receiver overloads. SDRplay's own driver makes the same choice. Ask for a bandwidth of 5 MHz, or put `bandwidth=5000000` in the device string, to have the whole stream flat.
 
+With a low IF the library filters the stream down to its rate in software, and only the inner 80% of it is free of aliases. In the outer 10% on each side a signal from just outside the stream shows up mirrored around the stream's edge: 36 dB down at 0.42 of the sample rate from the centre, 14 dB down at 0.46 and at full strength at the edge. The wanted signals there drop by up to 6 dB. This shows most from 400 ksps to about 1.4 Msps at the 1620 and 2048 kHz IF, where the 1.536 MHz filter is wider than the stream. The C API document has the full table.
+
 
 <h3>Gain</h3>
 

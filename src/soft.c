@@ -1198,10 +1198,10 @@ static int mirisdr_tune_plan (mirisdr_dev_t *p, const mirisdr_tune_config_t *c, 
         return -1;
     }
 
-    pl->ds = mirisdr_ds_takes(c->frontend.direct_sampling, &p->stream, c->frequency);
+    pl->ds = mirisdr_ds_takes(c->frontend.direct_sampling, &p->stream, c->frequency, pl->cfg.bandwidth);
     pl->siq = pl->ds ? MIRISDR_IQ_ONLY_I : pl->iq;
     pl->sif = pl->ds ? c->frequency : mirisdr_if_hz[pl->ifm];
-    pl->ds_edge = pl->ds ? mirisdr_ds_edge(&p->stream, c->frequency) : 0;
+    pl->ds_edge = pl->ds ? mirisdr_ds_edge(&p->stream, c->frequency, pl->cfg.bandwidth) : 0;
 
     /* a low IF's filter left to the library goes by the baseband stream, known from here */
     if (!pl->cfg.bandwidth && (pl->ifm != MIRISDR_IF_ZERO))

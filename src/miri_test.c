@@ -7276,6 +7276,40 @@ static tres_t t_bb_ds (void)
         sc.rate = 250000;
         if (mirisdr_set_stream(n, &sc, &sr2) < 0 || mirisdr_get_tune(n, 0, NULL, &tr) < 0 || !tr.frontend.direct_sampling ||
             sr2.adc_rate != 4800000) { say("1.7 MHz back at 250 ksps: direct sampling %d, converters %u", tr.frontend.direct_sampling, sr2.adc_rate); bad++; }
+
+        /* raw stream: requested bandwidth governs the 500 kHz low pass and DS_AUTO */
+        sc.baseband = 0; sc.rate = 4800000; sc.follow_tune = 1;
+        if (mirisdr_set_stream(n, &sc, &sr2) < 0) { say("raw 4.8 Msps refused"); bad++; }
+        tc.if_freq = 0; tc.iq = MIRISDR_IQ_BOTH; tc.frontend.direct_sampling = MIRISDR_DS_ON;
+        tc.frequency = 300000; tc.bandwidth = 0;
+        if (mirisdr_tune(n, 0, &tc, &tr) < 0 || !tr.frontend.direct_sampling || tr.bandwidth != 2000000) {
+            say("raw ds 300 kHz bw 0: ds %d bw %u", tr.frontend.direct_sampling, tr.bandwidth); bad++;
+        }
+        tc.bandwidth = 200000;
+        if (mirisdr_tune(n, 0, &tc, &tr) < 0 || !tr.frontend.direct_sampling || tr.bandwidth != 500000) {
+            say("raw ds 300 kHz bw 200 kHz: ds %d bw %u", tr.frontend.direct_sampling, tr.bandwidth); bad++;
+        }
+        tc.bandwidth = 250000;
+        if (mirisdr_tune(n, 0, &tc, &tr) < 0 || !tr.frontend.direct_sampling || tr.bandwidth != 500000) {
+            say("raw ds 300 kHz bw 250 kHz: ds %d bw %u", tr.frontend.direct_sampling, tr.bandwidth); bad++;
+        }
+        tc.frequency = 450000; tc.bandwidth = 200000;
+        if (mirisdr_tune(n, 0, &tc, &tr) < 0 || !tr.frontend.direct_sampling || tr.bandwidth != 2000000) {
+            say("raw ds 450 kHz bw 200 kHz: ds %d bw %u", tr.frontend.direct_sampling, tr.bandwidth); bad++;
+        }
+        tc.frontend.direct_sampling = MIRISDR_DS_AUTO;
+        tc.frequency = 1900000; tc.bandwidth = 400000;
+        if (mirisdr_tune(n, 0, &tc, &tr) < 0 || tr.frontend.direct_sampling) {
+            say("raw ds auto 1.9 MHz bw 400 kHz: ds %d", tr.frontend.direct_sampling); bad++;
+        }
+        tc.frequency = 1700000; tc.bandwidth = 400000;
+        if (mirisdr_tune(n, 0, &tc, &tr) < 0 || !tr.frontend.direct_sampling || tr.bandwidth != 2000000) {
+            say("raw ds auto 1.7 MHz bw 400 kHz: ds %d bw %u", tr.frontend.direct_sampling, tr.bandwidth); bad++;
+        }
+        tc.frequency = 1900000; tc.bandwidth = 0;
+        if (mirisdr_tune(n, 0, &tc, &tr) < 0 || !tr.frontend.direct_sampling || tr.bandwidth != 2000000) {
+            say("raw ds auto 1.9 MHz bw 0: ds %d bw %u", tr.frontend.direct_sampling, tr.bandwidth); bad++;
+        }
     }
     mirisdr_close(n);
 

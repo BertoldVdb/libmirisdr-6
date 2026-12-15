@@ -99,6 +99,9 @@ void usage(void)
 		"\t    on:     always bypass, 2.6 - 30 Msps\n"
 		"\t    off:    never bypass, 1.3 - 15 Msps\n"
 		"\t[-d device_index (default: 0)]\n"
+		"\t[-N print the serial of the receiver -d selects and exit]\n"
+		"\t    nothing else is printed, no firmware is loaded, and -f and the\n"
+		"\t    filename are not needed. One running from ROM is opened for a moment\n"
 		"\t[-T board (default: from the USB IDs)]\n"
 		"\t    0:       a plain MSi2500/MSi001 board, or SDRplay RSP1\n"
 		"\t    1:       the original libmirisdr's SDRplay plan (its board is not known)\n"
@@ -126,6 +129,36 @@ void usage(void)
 		"\t[-S force sync output (default: async), not with -B; needs BULK]\n"
 		"\tfilename (a '-' dumps samples to stdout)\n\n");
 	exit(1);
+}
+
+/* -N: the serial of the receiver at an index, alone on stdout. The system's copy where the
+   receiver declares one, so nothing is sent to it. One running from ROM declares none, and
+   its EEPROM is read. No firmware is loaded. Returns the exit status */
+static int print_serial(uint32_t index)
+{
+	mirisdr_list_config_t lc;
+	mirisdr_receiver_t rx;
+	char port[64] = { 0 };
+
+	if (mirisdr_get_device_port(index, port, sizeof port, NULL, 0) < 0 || !port[0]) {
+		fprintf(stderr, "No device %u.\n", index);
+		return 1;
+	}
+
+	mirisdr_list_config_default(&lc);
+	lc.usb_port = port;
+	lc.flags = MIRISDR_LIST_PROBE_SERIAL;
+	if (mirisdr_list_receivers_ex(&lc, &rx, 1) != 1) {
+		fprintf(stderr, "Device %u is gone.\n", index);
+		return 1;
+	}
+	if (!rx.serial[0]) {
+		fprintf(stderr, "Device %u gives no serial.\n", index);
+		return 1;
+	}
+
+	printf("%s\n", rx.serial);
+	return 0;
 }
 
 #if defined (_WIN32)
@@ -239,15 +272,19 @@ int main(int argc, char **argv)
 	mirisdr_hw_flavour_t hw_flavour = MIRISDR_HW_AUTO;
 	const char *antenna = NULL;
 	int bias = 0;
+	int serial_only = 0;
 	int intval;
 
-	while ((opt = getopt(argc, argv, "a:b:Bd:D:T:e:f:g:G:i:m:Pqs:w:S::")) != -1) {
+	while ((opt = getopt(argc, argv, "a:b:Bd:D:T:e:f:g:G:i:m:NPqs:w:S::")) != -1) {
 		switch (opt) {
 		case 'a':
 			antenna = optarg;
 			break;
 		case 'P':
 			bias = 1;
+			break;
+		case 'N':
+			serial_only = 1;
 			break;
 		case 'b':
 			out_block_size = parse_u32(optarg, "-b");
@@ -355,6 +392,9 @@ int main(int argc, char **argv)
 			break;
 		}
 	}
+
+	if (serial_only)
+		return print_serial(dev_index);
 
 	if (argc <= optind) {
 		usage();

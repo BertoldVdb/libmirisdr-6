@@ -493,6 +493,19 @@ At zero IF the receiver's lowest rate is 1.3 Msps, and the LO and the DC offset 
   - Half-band filters then halve the rate as many times as needed. The last is flat to 0.4 of its output rate and 63 dB down from 0.6. The ones before it only keep aliases out of that band, so they are shorter and cheaper.
   - Where halving does not reach the rate exactly, a resampler makes the rest, a ratio between 1 and 2. It is a windowed sinc, flat to 0.4 of the output rate and 63 dB down from 0.6, as the last half-band. It keeps exact time: output m lies exactly m × `decimation` converter samples after output 0. A setting that restarts the stream starts the filters and the resampler again: the output being filled is dropped and counted as lost, and from the restart on output m lies m × `decimation` converter samples after the first one after it, give or take one converter sample of the resampler's phase.
 
+Only the inner 80% of a low IF stream is free of aliases. The last filter reaches its 63 dB at 0.6 of the output rate from the centre, and the stream ends at 0.5. A signal in between, just outside the stream, shows up inside it, mirrored around the stream's edge. Counted from the centre as a fraction of the output rate:
+
+| Place in the stream | Wanted signal | Alias below the wanted signal |
+|---|---|---|
+| up to 0.40 | full | 63 dB or more |
+| 0.42 | 0.1 dB down | 36 dB |
+| 0.44 | 0.6 dB down | 23 dB |
+| 0.46 | 1.6 dB down | 14 dB |
+| 0.48 | 3.3 dB down | 7 dB |
+| 0.50, the edge | 6 dB down | 0 dB |
+
+So the outer 10% on each side is not to be trusted for weak signals. Where the tuner's filter is narrower than the stream it has taken these signals down already, see `bandwidth` in the tune. At zero IF the library does not filter, and the samples are the receiver's own.
+
 The image rejection is the tuner's own, about 37 dB, with one converter or both.
 
 <h4>Which rates</h4>
